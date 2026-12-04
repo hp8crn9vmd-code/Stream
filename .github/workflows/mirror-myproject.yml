@@ -1,0 +1,43 @@
+name: Mirror myproject into Stream
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: myproject-mirror
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Mirror Git branches, tags and history
+        env:
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$MIRROR_TOKEN" ]]; then
+            echo "::error::Configure the MIRROR_TOKEN repository Actions secret first."
+            exit 1
+          fi
+          auth="$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          git clone --mirror https://github.com/hp8crn9vmd-code/myproject.git "$RUNNER_TEMP/myproject.git"
+          cd "$RUNNER_TEMP/myproject.git"
+          git remote add destination https://github.com/hp8crn9vmd-code/Stream.git
+          git fsck --full
+          git for-each-ref --format='%(objectname)%09%(refname)' refs/heads refs/tags | LC_ALL=C sort > "$RUNNER_TEMP/source-refs.txt"
+          test -s "$RUNNER_TEMP/source-refs.txt"
+          if git lfs ls-files --all | grep -q .; then
+            git lfs fetch --all origin
+            git lfs push --all destination
+          fi
+          git push --atomic --force --prune destination 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+          git ls-remote --refs destination 'refs/heads/*' 'refs/tags/*' | LC_ALL=C sort > "$RUNNER_TEMP/destination-refs.txt"
+          diff -u "$RUNNER_TEMP/source-refs.txt" "$RUNNER_TEMP/destination-refs.txt"
+          echo "Verified: every source branch and tag points to the identical Git object in Stream."
