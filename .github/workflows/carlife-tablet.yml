@@ -4,7 +4,7 @@ on:
     branches: [feature/carlife-tablet-emulator, "claude/**"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: stream-carlife-${{ github.ref }}
   cancel-in-progress: true
@@ -46,3 +46,17 @@ jobs:
           name: STREAM-CarLife-preview
           path: artifacts/
           if-no-files-found: error
+      - name: Publish GitHub release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/carlife-tablet-emulator'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/tablet/build.gradle.kts)
+          tag="tablet-v$ver"
+          notes="STREAM CarLife tablet $ver. Download Stream-CarLife-Tablet.apk and install it on the tablet."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" artifacts/Stream-CarLife-Tablet.apk artifacts/SHA256SUMS.txt --clobber
+          else
+            gh release create "$tag" artifacts/Stream-CarLife-Tablet.apk artifacts/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "STREAM CarLife Tablet $ver" --notes "$notes" --latest
+          fi

@@ -10,8 +10,21 @@ android {
         applicationId = "org.stream.carlife.tablet"
         minSdk = 26
         targetSdk = 32
-        versionCode = 3
-        versionName = "1.2-autobridge"
+        versionCode = 4
+        versionName = "1.3"
+    }
+    // Fixed key committed on purpose: every CI build is signed the same way, so a new APK installs over the old one.
+    // It protects nothing secret; it only keeps updates installable.
+    signingConfigs {
+        create("stream") {
+            storeFile = file("stream-tablet.keystore")
+            storePassword = "streamtablet"
+            keyAlias = "stream"
+            keyPassword = "streamtablet"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("stream") }
     }
 }
 
