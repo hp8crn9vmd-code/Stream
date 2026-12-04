@@ -1,0 +1,51 @@
+name: STREAM CarLife emulator preview
+on:
+  push:
+    branches: [feature/carlife-tablet-emulator]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stream-carlife-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Protocol and touch checks
+        working-directory: android/tablet
+        run: |
+          mkdir -p build/wire-test
+          javac -d build/wire-test src/main/java/org/headswap/tablet/{StreamFrames,TouchGeometry,HuHandshake}.java tests/{StreamFramesCheck,TouchCheck,HuHandshakeCheck}.java
+          for check in StreamFramesCheck TouchCheck HuHandshakeCheck; do java -cp build/wire-test org.headswap.tablet.$check; done
+      - name: Prepare Android SDK
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          sdkmanager="${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" 'platforms;android-37.0'
+      - name: Build tablet and phone smoke
+        working-directory: android
+        run: |
+          bash gradlew -p tablet assembleDebug
+          bash gradlew :app:assembleSmoke
+      - name: Stage APK pair
+        run: |
+          mkdir -p artifacts
+          cp android/tablet/build/outputs/apk/debug/tablet-debug.apk artifacts/Stream-CarLife-Tablet.apk
+          cp android/app/build/outputs/apk/smoke/app-smoke.apk artifacts/Stream-Phone-smoke.apk
+          cd artifacts
+          sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STREAM-CarLife-preview
+          path: artifacts/
+          if-no-files-found: error
