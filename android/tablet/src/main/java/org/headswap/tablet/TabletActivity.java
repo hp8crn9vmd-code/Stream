@@ -146,7 +146,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
         address.setSingleLine();
         address.setHint("عنوان الهاتف اختياري");
         new AlertDialog.Builder(this).setTitle("CarLife Wi-Fi")
-            .setMessage("اتصل بنقطة اتصال الهاتف وشغّل الاتصال اللاسلكي في AutoBridge. اترك العنوان فارغًا للاكتشاف التلقائي.")
+            .setMessage("1) شغّل نقطة الاتصال (Hotspot) على الهاتف ووصّل التابلت بها.\n2) في AutoBridge: الإعدادات ← لاسلكي ← Hotspot on the phone ← «انتظار السيارة عبر Wi-Fi».\n3) اترك العنوان فارغًا واضغط اتصال.")
             .setView(address).setPositiveButton("اتصال",(dialog,i)->{
                 if(!screen.getHolder().getSurface().isValid()){status.setText("الشاشة غير جاهزة");return;}
                 stopSession();
@@ -241,9 +241,15 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
                 long deadline=android.os.SystemClock.elapsedRealtime()+30000;
                 byte[] bytes=new byte[64];
                 while(token==generation && host.isEmpty()){
-                    if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("لم يظهر الهاتف. أدخل عنوانه وأعد الاتصال");
+                    if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("لم يظهر الهاتف خلال 30 ثانية. تأكد أن التابلت متصل بنقطة اتصال الهاتف وأن AutoBridge في وضع «انتظار السيارة عبر Wi-Fi».");
                     DatagramPacket packet=new DatagramPacket(bytes,bytes.length);
-                    try{discovery.receive(packet);}catch(SocketTimeoutException timeout){continue;}
+                    try{discovery.receive(packet);}catch(SocketTimeoutException timeout){
+                        // on the phone's hotspot the Wi-Fi gateway is the phone itself: try it when no beacon arrives
+                        String gateway=gateway();
+                        if(gateway!=null&&answers(gateway)){host=gateway;break;}
+                        note("جارٍ البحث عن AutoBridge… اتصل التابلت بنقطة اتصال الهاتف وابدأ «Hotspot on the phone» في إعدادات AutoBridge ← لاسلكي");
+                        continue;
+                    }
                     if("CarlifeHost".equals(new String(bytes,0,packet.getLength(),StandardCharsets.US_ASCII)))
                         host=packet.getAddress().getHostAddress();
                 }
@@ -304,6 +310,26 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
                     if(frame!=null)frame.accept();
                 }
             }finally{readers.shutdownNow();closeLink();}
+        }
+        String gateway(){
+            try{
+                android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+                int g=wifi.getDhcpInfo().gateway;
+                if(g==0)return null;
+                return (g&255)+"."+((g>>8)&255)+"."+((g>>16)&255)+"."+((g>>>24)&255);
+            }catch(Exception e){return null;}
+        }
+        /** AutoBridge answers a UDP "carlifehost" probe on 8999 with {"carlifehost":"carlife","status":"ready"}. */
+        boolean answers(String host){
+            try(DatagramSocket probe=new DatagramSocket()){
+                probe.setSoTimeout(700);
+                byte[] ask="carlifehost".getBytes(StandardCharsets.US_ASCII);
+                probe.send(new DatagramPacket(ask,ask.length,InetAddress.getByName(host),8999));
+                byte[] reply=new byte[256];
+                DatagramPacket packet=new DatagramPacket(reply,reply.length);
+                probe.receive(packet);
+                return new String(reply,0,packet.getLength(),StandardCharsets.US_ASCII).contains("ready");
+            }catch(IOException e){return false;}
         }
         void closeLink(){
             if(adb!=null)try{adb.close();}catch(Exception ignored){}

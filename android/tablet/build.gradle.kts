@@ -10,8 +10,8 @@ android {
         applicationId = "org.stream.carlife.tablet"
         minSdk = 26
         targetSdk = 32
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
     // Fixed key committed on purpose: every CI build is signed the same way, so a new APK installs over the old one.
     // It protects nothing secret; it only keeps updates installable.
