@@ -69,6 +69,9 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
         panel.addView(welcome,new FrameLayout.LayoutParams(-1,-1));
         TextView title=new TextView(this);title.setText("STREAM CarLife");title.setTextColor(0xffe4f6f0);title.setTextSize(34);
         welcome.addView(title);
+        TextView version=new TextView(this);version.setTextColor(0xff7f9a97);version.setTextSize(13);
+        try{version.setText("v"+getPackageManager().getPackageInfo(getPackageName(),0).versionName+" • AutoBridge");}catch(Exception ignored){}
+        welcome.addView(version);
         status=new TextView(this);status.setGravity(Gravity.CENTER);status.setPadding(dp(18),dp(8),dp(18),dp(16));
         status.setTextColor(0xffbed2d0);status.setTextSize(17);welcome.addView(status);
         status.setText("اختر طريقة الاتصال لعرض تطبيقات الهاتف");
@@ -191,7 +194,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
     }
     void launch(Session s){
         current=s;screen.setKeepScreenOn(true);
-        new Thread(()->{try{s.run();}catch(Exception e){s.note("CarLife: "+e.getMessage());}
+        new Thread(()->{try{s.run();}catch(Exception e){s.failed(e);}
             finally{s.release();runOnUiThread(()->{if(current==s){current=null;cockpit(false);screen.setKeepScreenOn(false);}});}
         },"CarLife-link").start();
     }
@@ -212,6 +215,15 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
             handshake=new HuHandshake(size[0],size[1],30,this::write);
         }
         void note(String m){runOnUiThread(()->{if(token==generation)status.setText(m);});}
+        void failed(Exception e){
+            String text=String.valueOf(e.getMessage());
+            if(text.contains("CERTIFICATE_UNKNOWN")||text.contains("CERTIFICATE_REQUIRED")||e instanceof javax.net.ssl.SSLException){
+                note("الهاتف لا يعرف هذا التابلت (الاقتران غير موجود أو انمسح بعد إعادة تثبيت التطبيق). أعد الاقتران برمز جديد.");
+                runOnUiThread(()->{if(token==generation&&!isDestroyed())adbForm(true);});
+            }else if(e instanceof ConnectException||e instanceof SocketTimeoutException||e instanceof NoRouteToHostException){
+                note("تعذّر الوصول إلى الهاتف. تأكد أن الجهازين على نفس الشبكة وأن رقم المنفذ هو الظاهر الآن في التصحيح اللاسلكي.");
+            }else note("CarLife: "+text);
+        }
         volatile ServerSocket listener;
         volatile Socket peer;
         String wifiHost;
@@ -344,7 +356,14 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
 
             InputStream source=new InputStream(){final byte[] buf=new byte[16384];int pos,end;
                 public int read() throws IOException{byte[] b=new byte[1];read(b,0,1);return b[0]&255;}
-                public int read(byte[] dst,int off,int len)throws IOException{if(pos==end){end=conn.bulkTransfer(in,buf,buf.length,0);pos=0;if(end<=0)throw new EOFException("Disconnected");}
+                public int read(byte[] dst,int off,int len)throws IOException{if(pos==end){pos=0;end=0;
+                    // a zero-length packet ends a transfer whose size is a multiple of the USB packet size: not a disconnect
+                    for(int empty=0;end==0;empty++){
+                        if(token!=generation)throw new EOFException("Session closed");
+                        end=conn.bulkTransfer(in,buf,buf.length,0);
+                        if(end<0)throw new EOFException("انقطع اتصال USB بالهاتف. تحقق من الكابل وأعد الاتصال.");
+                        if(empty>1000)throw new EOFException("الهاتف لا يرسل بيانات عبر USB. افتح AutoBridge وأعد الاتصال.");
+                    }}
                     int count=Math.min(len,end-pos);System.arraycopy(buf,pos,dst,off,count);pos+=count;return count;}};
             receive(source);
         }

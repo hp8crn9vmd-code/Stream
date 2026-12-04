@@ -10,8 +10,8 @@ android {
         applicationId = "org.stream.carlife.tablet"
         minSdk = 26
         targetSdk = 32
-        versionCode = 2
-        versionName = "1.1-autobridge"
+        versionCode = 3
+        versionName = "1.2-autobridge"
     }
 }
 
