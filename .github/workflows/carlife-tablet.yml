@@ -1,7 +1,7 @@
 name: STREAM CarLife emulator preview
 on:
   push:
-    branches: [feature/carlife-tablet-emulator]
+    branches: [feature/carlife-tablet-emulator, "claude/**"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,16 +32,13 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null
           set -o pipefail
           "$sdkmanager" 'platforms;android-37.0'
-      - name: Build tablet and phone smoke
+      - name: Build tablet
         working-directory: android
-        run: |
-          bash gradlew -p tablet assembleDebug
-          bash gradlew :app:assembleSmoke
+        run: bash gradlew -p tablet assembleDebug
       - name: Stage APK pair
         run: |
           mkdir -p artifacts
           cp android/tablet/build/outputs/apk/debug/tablet-debug.apk artifacts/Stream-CarLife-Tablet.apk
-          cp android/app/build/outputs/apk/smoke/app-smoke.apk artifacts/Stream-Phone-smoke.apk
           cd artifacts
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

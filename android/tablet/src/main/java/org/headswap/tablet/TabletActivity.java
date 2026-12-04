@@ -127,7 +127,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
             if(SystemClock.elapsedRealtime()<accessoryDeadline)usbHandler.postDelayed(this,350);
             else{
                 awaitingAccessory=false;
-                status.setText("لم يعد الهاتف كملحق USB. تحقق من اختيار HeadSwap وأعد الاتصال.");
+                status.setText("لم يعد الهاتف كملحق USB. تحقق من اختيار AutoBridge وأعد الاتصال.");
             }
         }
     };
@@ -143,7 +143,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
         address.setSingleLine();
         address.setHint("عنوان الهاتف اختياري");
         new AlertDialog.Builder(this).setTitle("CarLife Wi-Fi")
-            .setMessage("اتصل بنقطة اتصال الهاتف وشغّل الاتصال اللاسلكي في HeadSwap. اترك العنوان فارغًا للاكتشاف التلقائي.")
+            .setMessage("اتصل بنقطة اتصال الهاتف وشغّل الاتصال اللاسلكي في AutoBridge. اترك العنوان فارغًا للاكتشاف التلقائي.")
             .setView(address).setPositiveButton("اتصال",(dialog,i)->{
                 if(!screen.getHolder().getSurface().isValid()){status.setText("الشاشة غير جاهزة");return;}
                 stopSession();
@@ -223,7 +223,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
         void runWifi() throws Exception {
             String host=wifiHost;
             if(host.isEmpty()){
-                note("جارٍ اكتشاف HeadSwap على شبكة الهاتف");
+                note("جارٍ اكتشاف AutoBridge على شبكة الهاتف");
                 discovery=new DatagramSocket(7999);
                 discovery.setSoTimeout(1000);
                 long deadline=android.os.SystemClock.elapsedRealtime()+30000;
@@ -239,17 +239,18 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
             }
             int[] ports={0,7240,8240,9240,9241,9242,9340};
             if(adbPort!=0){
-                note("جارٍ الاتصال عبر ADB وتشغيل HeadSwap…");
+                note("جارٍ الاتصال عبر ADB وتشغيل AutoBridge…");
                 adb=new TabletAdb(TabletActivity.this,host,adbPort);
                 if(token!=generation)return;
-                adb.startBridge();
+                String app=adb.startBridge();
+                note("تم تشغيل "+app+" • جارٍ فتح القنوات…");
             }
             for(int ch=1;ch<=6;ch++){
                 if(adb!=null){
                     for(int attempt=0;;attempt++){
                         if(token!=generation)return;
                         try{streams[ch]=adb.channel(ports[ch]);break;}
-                        catch(Exception e){if(attempt>=12)throw new IOException("تعذّر فتح قناة HeadSwap "+ch);Thread.sleep(250);}
+                        catch(Exception e){if(attempt>=40)throw new IOException("تم تشغيل خدمة الهاتف لكن تعذّر فتح القناة "+ch+". افتح AutoBridge على الهاتف وأعد المحاولة.");Thread.sleep(250);}
                     }
                     continue;
                 }
@@ -316,7 +317,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
                 if(token!=generation)return;
                 listener.setReuseAddress(true);
                 listener.bind(new InetSocketAddress("127.0.0.1",7240),1);
-                note("بانتظار HeadSwap عبر ADB على المنفذ 7240");
+                note("بانتظار AutoBridge عبر ADB على المنفذ 7240");
                 peer=listener.accept();
                 if(token!=generation)return;
                 peer.setTcpNoDelay(true);
@@ -331,7 +332,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
                 if(conn.controlTransfer(64,53,0,0,null,0,2000)<0)throw new IOException("AOA start failed");
                 runOnUiThread(()->{
                     if(token!=generation)return;
-                    status.setText("اختر HeadSwap على الهاتف. جارٍ انتظار ملحق USB…");
+                    status.setText("اختر AutoBridge على الهاتف. جارٍ انتظار ملحق USB…");
                     awaitingAccessory=true;
                     accessoryDeadline=SystemClock.elapsedRealtime()+20000;
                     usbHandler.post(findAccessory);
@@ -348,7 +349,7 @@ public class TabletActivity extends Activity implements SurfaceHolder.Callback {
             receive(source);
         }
         void receive(InputStream source)throws Exception{
-            handshake.begin();note("بانتظار رد HeadSwap");
+            handshake.begin();note("بانتظار رد AutoBridge");
             DataInputStream data=new DataInputStream(source);
             StreamFrames frames=new StreamFrames();
             while(token==generation)frames.next(data,this::handle);

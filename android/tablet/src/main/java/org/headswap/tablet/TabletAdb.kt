@@ -24,25 +24,36 @@ internal class TabletAdb(context: Context, host: String, port: Int): AutoCloseab
         configure(context)
         client = Kadb.create(host, port, connectTimeout = 5000, socketTimeout = 0)
     }
-    fun startBridge() {
-        val base = "com.yegorkapomidorka.headswap"
-        val profiles = listOf("$base.smoke", base)
+    /** Phone apps the tablet can start over ADB: AutoBridge first, then legacy HeadSwap builds. */
+    private data class PhoneApp(val pkg: String, val base: String, val label: String) {
+        val component get() = "$pkg/$base.BridgeService"
+    }
+
+    /** Starts the bridge service on the phone with the six-socket debug transport and returns the app label. */
+    fun startBridge(): String {
         val user = client.shell("am get-current-user").output.trim().toIntOrNull()
             ?: throw java.io.IOException("اتصل ADB، لكن تعذّر تحديد مستخدم الهاتف الحالي.")
         val failures = mutableListOf<String>()
-        for (pkg in profiles) {
-            val installed = client.shell("pm path --user $user $pkg")
+        var releaseOnly = false
+        for (app in PHONE_APPS) {
+            val installed = client.shell("pm path --user $user ${app.pkg}")
             if (installed.output.lineSequence().none { it.startsWith("package:") }) continue
-            val result = client.shell("am start-foreground-service --user $user -n $pkg/$base.BridgeService --ez debug_tcp6 true")
+            val result = client.shell("am start-foreground-service --user $user -n ${app.component} --ez debug_tcp6 true")
             val lines = result.allOutput.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
             val error = lines.firstOrNull { it.startsWith("Error", true) || it.contains("Permission Denial", true) ||
                 it.contains("SecurityException") || it.contains("not allowed", true) || it.startsWith("Exception") }
-            if (result.exitCode == 0 && error == null) return
-            val detail = (error ?: lines.lastOrNull() ?: "exit="+result.exitCode).take(220)
-            failures.add("$pkg — $detail")
+            if (result.exitCode == 0 && error == null) return app.label
+            val detail = (error ?: lines.lastOrNull() ?: "exit=" + result.exitCode).take(220)
+            if (detail.contains("not exported", true) || detail.contains("Permission Denial", true)) releaseOnly = true
+            failures.add("${app.pkg} — $detail")
         }
-        if (failures.isEmpty()) throw java.io.IOException("اتصل ADB، ولم يظهر HeadSwap في حساب الهاتف الحالي. ثبّت نسخة الهاتف وافتحها.")
-        throw java.io.IOException("اتصل ADB، لكن الهاتف رفض تشغيل خدمة الاختبار. ثبّت Stream-Phone-smoke.apk وافتحه أولاً. "+failures.joinToString(" / "))
+        if (failures.isEmpty()) throw java.io.IOException(
+            "اتصل ADB، ولم يظهر AutoBridge في حساب الهاتف الحالي. ثبّت autobridge-debug.apk على الهاتف وافتحه مرة واحدة.")
+        if (releaseOnly) throw java.io.IOException(
+            "اتصل ADB، لكن نسخة AutoBridge المثبتة لا تسمح بالتشغيل عبر ADB (نسخة release). ثبّت نسخة debug أو smoke. " +
+                failures.joinToString(" / "))
+        throw java.io.IOException("اتصل ADB، لكن الهاتف رفض تشغيل خدمة AutoBridge. افتح التطبيق على الهاتف مرة ثم أعد المحاولة. " +
+            failures.joinToString(" / "))
     }
     class Channel(val input: java.io.InputStream,val output: java.io.OutputStream)
     fun channel(port: Int): Channel {
@@ -51,6 +62,12 @@ internal class TabletAdb(context: Context, host: String, port: Int): AutoCloseab
     }
     override fun close() = client.close()
     companion object {
+        private val PHONE_APPS = listOf(
+            PhoneApp("com.autobridge.app", "com.autobridge.app", "AutoBridge"),
+            PhoneApp("com.autobridge.app.smoke", "com.autobridge.app", "AutoBridge smoke"),
+            PhoneApp("com.yegorkapomidorka.headswap.smoke", "com.yegorkapomidorka.headswap", "HeadSwap smoke"),
+            PhoneApp("com.yegorkapomidorka.headswap", "com.yegorkapomidorka.headswap", "HeadSwap"),
+        )
         private var configured=false
         @Synchronized private fun configure(context: Context) {
             if (!configured) {
@@ -83,7 +100,7 @@ internal class TabletAdb(context: Context, host: String, port: Int): AutoCloseab
         @Synchronized override fun readPrivateKeyPem(): ByteArray? {
             if (!file.exists()) return null
             val data = file.readBytes()
-            require(data.size in 30..16_384 && data[0] == 1.toByte()) { "Повреждена сохранённая ADB-идентичность" }
+            require(data.size in 30..16_384 && data[0] == 1.toByte()) { "Stored ADB identity is corrupted" }
             return Cipher.getInstance("AES/GCM/NoPadding").run {
                 init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(1, 13)))
                 doFinal(data.copyOfRange(13, data.size))
@@ -96,7 +113,7 @@ internal class TabletAdb(context: Context, host: String, port: Int): AutoCloseab
                 out.write(byteArrayOf(1) + cipher.iv + cipher.doFinal(privateKeyPem))
                 out.fd.sync()
             }
-            check(tmp.renameTo(file)) { "Не удалось сохранить ADB-идентичность" }
+            check(tmp.renameTo(file)) { "Could not save ADB identity" }
         }
         @Synchronized override fun clear() {
             file.delete()
