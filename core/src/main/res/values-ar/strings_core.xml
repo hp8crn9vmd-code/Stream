@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fps_auto_title">تلقائي</string>
+    <string name="fps_auto_sub">كما تطلب شاشة السيارة</string>
+    <string name="fps_15_title">15 FPS</string>
+    <string name="fps_15_sub">أخف لشاشات السيارة الضعيفة والاتصال</string>
+    <string name="fps_30_title">30 FPS</string>
+    <string name="fps_30_sub">أكثر سلاسة، لكنه أثقل</string>
+    <string name="fps_60_title">60 FPS</string>
+    <string name="fps_60_sub">معدل إطارات أعلى؛ يتطلب هاتفًا وشاشة سيارة قادرين على ذلك</string>
+</resources>

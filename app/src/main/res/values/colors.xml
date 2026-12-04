@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stream brand palette -->
+    <color name="stream_ink">#FF0F1A1F</color>
+    <color name="stream_paper">#FFF4EFE6</color>
+    <color name="stream_signal">#FFFF8A3D</color>
+</resources>

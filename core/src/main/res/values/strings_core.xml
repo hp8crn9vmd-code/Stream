@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fps_auto_title">Auto</string>
+    <string name="fps_auto_sub">As the head unit asks</string>
+    <string name="fps_15_title">15 fps</string>
+    <string name="fps_15_sub">Lighter for weak head units and the link</string>
+    <string name="fps_30_title">30 fps</string>
+    <string name="fps_30_sub">Smoother, but heavier</string>
+    <string name="fps_60_title">60 fps</string>
+    <string name="fps_60_sub">Higher frame-rate target; requires capable phone and head unit</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stream</string>
+    <string name="placeholder_title">Stream</string>
+    <string name="placeholder_body">CarLife core is in place. The app is being built step by step.</string>
+</resources>
